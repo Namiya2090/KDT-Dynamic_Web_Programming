@@ -15,10 +15,7 @@ function updateInputLimit() {
 }
 
 // 할 일 항목 카운트 업데이트 함수
-function updateTodoItemCount() {
-  // 로컬 저장소에서 할 일 배열 불러오기
-  const todoArray = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
-
+function updateTodoItemCount(todoArray = []) {
   // 할 일 배열의 길이
   const totalTodoCount = todoArray.length;
   // 할 일 항목 중 완료한 항목의 개수
@@ -121,10 +118,118 @@ function validateValue(inputValue) {
 
 /* ------------------------------ */
 
+// 로컬 저장소 데이터 설정하기 함수
+function setLocalStorage(data) {
+  try {
+    // 저장할 데이터가 배열이 아닐때
+    if (!Array.isArray(data)) {
+      throw new Error("저장할 데이터가 배열이 아닙니다.");
+    }
+
+    // 값이 유효한지
+    const isAllValid = data.every(
+      (item) =>
+        item !== null &&
+        !Array.isArray(item) &&
+        typeof item === "object" &&
+        typeof item.id === "number" &&
+        Number.isFinite(item.id) &&
+        typeof item.text === "string" &&
+        typeof item.complete === "boolean",
+    );
+
+    // 값이 유효하지 않으면
+    if (!isAllValid) {
+      throw new Error("유효하지 않은 할 일 항목이 포함되어 있습니다.");
+    }
+
+    // 데이터 저장
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    console.log("데이터 저장 성공");
+    return true;
+  } catch (error) {
+    console.error("로컬 스토리지 저장 실패:", error.message);
+    return false;
+  }
+}
+
+// 로컬 저장소 데이터 불러오기 함수
+function getLocalStorage() {
+  try {
+    // 로컬 저장소의 값을 가져오고 없으면 오류발생
+    const data = localStorage.getItem(STORAGE_KEY);
+    if (!data) {
+      const error = new Error("저장소에 값이 없습니다.");
+      error.code = "EMPTY_DATA";
+      throw error;
+    }
+
+    // 저장소의 값을 역직렬화하고 결과가 배열이 아니면 오류 발생
+    const todoArray = JSON.parse(data);
+    if (!Array.isArray(todoArray)) {
+      const error = new Error("불러온 데이터가 배열이 아닙니다.");
+      error.code = "NOT_ARRAY";
+      throw error;
+    }
+
+    // 유효한 값만을 모아 새로운 배열을 생성
+    const validArray = todoArray.filter(
+      (item) =>
+        item !== null &&
+        !Array.isArray(item) &&
+        typeof item === "object" &&
+        typeof item.id === "number" &&
+        Number.isFinite(item.id) &&
+        typeof item.text === "string" &&
+        typeof item.complete === "boolean",
+    );
+
+    // 배열의 값에 유효하지 않은 값이 있으면 오류 발생
+    if (validArray.length !== todoArray.length) {
+      const error = new Error("잘못된 형식의 항목이 있어 일부만 복구했습니다.");
+      error.code = "PARTIAL_INVALID_ITEM";
+      error.data = validArray;
+      throw error;
+    }
+
+    // 유효한 값만 있는 배열을 반환
+    console.log("데이터 불러오기 성공");
+    return validArray;
+  } catch (error) {
+    // 에러 코드에 따른 처리
+    switch (error?.code) {
+      case "EMPTY_DATA":
+        console.info(
+          "로컬 스토리지 불러오기 실패(빈 배열 반환):",
+          error.message,
+        );
+        return [];
+      case "NOT_ARRAY":
+        console.warn(
+          "로컬 스토리지 불러오기 실패(빈 배열 반환):",
+          error.message,
+        );
+        return [];
+      case "PARTIAL_INVALID_ITEM":
+        console.warn(
+          "로컬 스토리지 불러오기 실패(유효 항목만 반환):",
+          error.message,
+        );
+        return error.data;
+      // 문법 오류로 역직렬화 실패 시 처리
+      default:
+        console.error("로컬 스토리지 불러오기 실패(빈 배열 반환):", error);
+        return [];
+    }
+  }
+}
+
+/* ------------------------------ */
+
 // 렌더 함수
 function render() {
   // 로컬 저장소에서 할 일 배열 불러오기
-  const todoArray = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+  const todoArray = getLocalStorage();
 
   // 할 일 항목 배열 생성
   const todoItemArray = todoArray.map((item) => createTodoItem(item));
@@ -133,7 +238,10 @@ function render() {
   todoList.replaceChildren(...todoItemArray);
 
   // 할 일 항목 카운트 업데이트
-  updateTodoItemCount();
+  updateTodoItemCount(todoArray);
+
+  // 후처리
+  console.log("렌더링 성공");
 }
 
 // 할 일 항목 추가 함수
@@ -142,7 +250,7 @@ function addTodoItem() {
   if (!validateValue(todoInput.value)) return;
 
   // 로컬 저장소에서 할 일 배열 불러오기
-  const todoArray = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+  const todoArray = getLocalStorage();
 
   // todo 객체 생성 후 로컬 저장소에 저장
   const todo = {
@@ -151,7 +259,7 @@ function addTodoItem() {
     complete: false,
   };
   todoArray.push(todo);
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(todoArray));
+  setLocalStorage(todoArray);
 
   // 후처리
   render();
@@ -162,11 +270,11 @@ function addTodoItem() {
 // 할 일 항목 삭제 함수
 function deleteTodoItem(targetId) {
   // 로컬 저장소에서 할 일 배열 불러오기
-  let todoArray = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+  let todoArray = getLocalStorage();
 
   // 할 일 배열 항목 중 id 속성 값이 targetId와 일치하면 삭제
   todoArray = todoArray.filter((todo) => Number(todo.id) !== targetId);
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(todoArray));
+  setLocalStorage(todoArray);
 
   // 후처리
   render();
@@ -175,7 +283,7 @@ function deleteTodoItem(targetId) {
 // 할 일 항목 완료 함수
 function completedTodoItem(targetId) {
   // 로컬 저장소에서 할 일 배열 불러오기
-  const todoArray = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+  const todoArray = getLocalStorage();
 
   // 할 일 배열 항목 중 id 속성 값이 targetId와 일치한 항목을 찾기 없으면 종료
   const targetTodo = todoArray.find((todo) => Number(todo.id) === targetId);
@@ -183,7 +291,7 @@ function completedTodoItem(targetId) {
 
   // 찾은 항목의 complete 속성 값을 갱신(false → true or true → false)
   targetTodo.complete = !targetTodo.complete;
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(todoArray));
+  setLocalStorage(todoArray);
 
   // 후처리
   render();
