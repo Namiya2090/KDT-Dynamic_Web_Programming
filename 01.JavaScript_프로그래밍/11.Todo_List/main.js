@@ -22,7 +22,7 @@ function updateTodoItemCount(todoArray = []) {
   const completedTodoCount = todoArray.filter((todo) => todo.complete).length;
 
   if (totalCount && completedCount) {
-    totalCount.textContent = `총 ${totalTodoCount}개 /`;
+    totalCount.textContent = `총: ${totalTodoCount}개 /`;
     completedCount.textContent = `완료: ${completedTodoCount}개`;
   }
 }
